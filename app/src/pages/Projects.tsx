@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Copy, MoreHorizontal, Plus, Search, Star, Trash2, Upload } from 'lucide-react';
+import { ArchiveRestore, Copy, Download, HardDriveDownload, MoreHorizontal, Plus, Search, Star, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,7 +9,8 @@ import {
 import { TopBar } from '@/components/app/TopBar';
 import { AppThumb } from '@/components/app/AppPreview';
 import { useApp } from '@/components/app/AppContext';
-import { createProject, deleteProject, duplicateProject, saveProject, useProjects } from '@/lib/storage';
+import { createProject, deleteProject, duplicateProject, listProjects, saveProject, useProjects, type Project } from '@/lib/storage';
+import { downloadFile, slugify } from '@/lib/download';
 import { appDataKey } from '@/lib/runtime';
 import { navigate } from '@/lib/router';
 import { cn } from '@/lib/utils';
@@ -47,6 +48,39 @@ export default function Projects() {
     input.click();
   };
 
+  const backup = () => {
+    const all = listProjects();
+    const data = { app: 'lp-app-builder', version: 2, exportedAt: new Date().toISOString(), projects: all };
+    downloadFile(`lp-app-builder-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data), 'application/json');
+    toast.success(`Backed up ${all.length} app${all.length === 1 ? '' : 's'}`);
+  };
+
+  const restore = () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json';
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      try {
+        const data = JSON.parse(await file.text());
+        const list: Project[] = Array.isArray(data) ? data : data.projects;
+        if (!Array.isArray(list)) throw new Error();
+        let n = 0;
+        for (const p of list) {
+          if (!p || typeof p.id !== 'string' || typeof p.code !== 'string') continue;
+          const defaults = { emoji: '📦', name: 'Restored app', messages: [], history: [], starred: false, createdAt: Date.now(), updatedAt: Date.now() };
+          saveProject({ ...defaults, ...p } as Project);
+          n++;
+        }
+        toast.success(`Restored ${n} app${n === 1 ? '' : 's'}`);
+      } catch {
+        toast.error('That file is not an LP App Builder backup.');
+      }
+    };
+    input.click();
+  };
+
   return (
     <div className="min-h-screen">
       <TopBar active="projects" />
@@ -64,9 +98,19 @@ export default function Projects() {
             <Button variant={onlyStarred ? 'secondary' : 'outline'} onClick={() => setOnlyStarred(!onlyStarred)} className="gap-1.5">
               <Star className={cn('size-4', onlyStarred && 'fill-yellow-400 text-yellow-400')} /> Starred
             </Button>
-            <Button variant="outline" onClick={importFile} className="gap-1.5">
-              <Upload className="size-4" /> Import
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" className="gap-1.5">
+                  <HardDriveDownload className="size-4" /> Backup
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={importFile}><Upload /> Import HTML file</DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={backup} disabled={!projects.length}><Download /> Back up all apps (.json)</DropdownMenuItem>
+                <DropdownMenuItem onClick={restore}><ArchiveRestore /> Restore from backup</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
 
@@ -102,6 +146,9 @@ export default function Projects() {
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem onClick={() => { duplicateProject(p.id); toast.success('App duplicated'); }}>
                       <Copy /> Duplicate
+                    </DropdownMenuItem>
+                    <DropdownMenuItem disabled={!p.code} onClick={() => downloadFile(`${slugify(p.name)}.html`, p.code)}>
+                      <Download /> Download HTML
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem

@@ -88,20 +88,21 @@ async function stream(text: string, onText: (t: string) => void, signal: AbortSi
   return text;
 }
 
-export async function demoGenerate(prompt: string, currentCode: string, onText: (t: string) => void, signal: AbortSignal) {
+export async function demoGenerate(prompt: string, currentCode: string, onText: (t: string) => void, signal: AbortSignal, hasImage = false) {
+  const imageNote = hasImage ? ' (The Demo Engine cannot read images. Connect Claude, Gemini or OpenRouter in Settings to build from a screenshot.)' : '';
   const isNewApp = !currentCode.trim() || /\b(new|another|instead|replace|start over|naya)\b/i.test(prompt);
   if (!isNewApp) {
     const { html, changes } = applyTweaks(currentCode, prompt);
     const summary = changes.length
       ? `I ${changes.join(', ')}.`
       : 'The Demo Engine can change colors (e.g. “make it pink”), light/dark theme, corner style, text size and the app name. Connect a real AI model in Settings for any other change.';
-    return stream(`${summary}\n\n\`\`\`html\n${html}\n\`\`\``, onText, signal);
+    return stream(`${summary}${imageNote}\n\n\`\`\`html\n${html}\n\`\`\``, onText, signal);
   }
   const template = pickTemplate(prompt);
   const { html, changes } = applyTweaks(template.html(extractTitle(prompt)), prompt.replace(/(called|named|titled|naam)\s.*/i, ''));
   const extra = changes.length ? ` I also ${changes.join(', ')}.` : '';
   return stream(
-    `Built ${/^[aeiou]/i.test(template.name) ? 'an' : 'a'} ${template.name.toLowerCase()} ${template.emoji} based on your idea.${extra}\n\n\`\`\`html\n${html}\n\`\`\``,
+    `Built ${/^[aeiou]/i.test(template.name) ? 'an' : 'a'} ${template.name.toLowerCase()} ${template.emoji} based on your idea.${extra}${imageNote}\n\n\`\`\`html\n${html}\n\`\`\``,
     onText,
     signal,
   );

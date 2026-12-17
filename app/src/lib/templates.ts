@@ -362,6 +362,126 @@ else setTimeout(()=>{a.classList.remove('open');c.classList.remove('open');open=
         `document.getElementById('f').onsubmit=e=>{e.preventDefault();document.getElementById('ok').textContent='✅ Thanks! I will get back to you soon.';e.target.reset()};`,
       ),
   },
+  {
+    id: 'kanban',
+    name: 'Kanban Board',
+    emoji: '📋',
+    category: 'Productivity',
+    description: 'Drag-and-drop board with columns, cards and local saving.',
+    keywords: ['kanban', 'board', 'trello', 'project', 'drag', 'sprint', 'workflow'],
+    accent: '#0ea5e9',
+    html: (title = 'Kanban Board') =>
+      base(
+        title,
+        '#0ea5e9',
+        `.wrap{max-width:1100px}.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;margin-top:1.25rem}@media(max-width:700px){.cols{grid-template-columns:1fr}}
+.col{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:1rem;min-height:300px;transition:border-color .2s}.col.over{border-color:var(--accent)}
+.col h3{display:flex;justify-content:space-between;font-size:1rem;margin-bottom:.75rem}.k{background:var(--card2);padding:.75rem;border-radius:12px;margin-bottom:.5rem;cursor:grab;display:flex;gap:.5rem;align-items:start}
+.k.drag{opacity:.4}.k span{flex:1}.k button{background:transparent;color:var(--muted);padding:0 .3rem}.col form{margin-top:.5rem}`,
+        `<div class="wrap"><h1 class="grad">${title}</h1><p class="muted">Drag cards between columns.</p><div class="cols" id="cols"></div></div>`,
+        `const K='lp-kanban',N=['📝 To do','⚙️ Doing','✅ Done'];let B=JSON.parse(localStorage.getItem(K)||'[["Plan the week","Write blog post"],["Design homepage"],["Set up project"]]');let drag=null;
+function render(){localStorage.setItem(K,JSON.stringify(B));const c=document.getElementById('cols');c.innerHTML='';
+B.forEach((items,ci)=>{const col=document.createElement('div');col.className='col';col.innerHTML='<h3><span>'+N[ci]+'</span><span class="pill">'+items.length+'</span></h3><div></div><form><input placeholder="+ Add a card" aria-label="New card"></form>';
+const list=col.querySelector('div');items.forEach((t,ti)=>{const k=document.createElement('div');k.className='k';k.draggable=true;k.innerHTML='<span></span><button aria-label="Delete">✕</button>';k.querySelector('span').textContent=t;
+k.ondragstart=()=>{drag=[ci,ti];k.classList.add('drag')};k.ondragend=()=>k.classList.remove('drag');k.querySelector('button').onclick=()=>{items.splice(ti,1);render()};list.appendChild(k)});
+col.ondragover=e=>{e.preventDefault();col.classList.add('over')};col.ondragleave=()=>col.classList.remove('over');
+col.ondrop=()=>{col.classList.remove('over');if(!drag)return;const[f,i]=drag;const[t]=B[f].splice(i,1);B[ci].push(t);drag=null;render()};
+col.querySelector('form').onsubmit=e=>{e.preventDefault();const v=e.target.querySelector('input').value.trim();if(v){items.push(v);render()}};c.appendChild(col)})}render();`,
+      ),
+  },
+  {
+    id: 'tictactoe',
+    name: 'Tic-Tac-Toe',
+    emoji: '⭕',
+    category: 'Fun',
+    description: 'Play against a friend or an unbeatable computer, with a scoreboard.',
+    keywords: ['tic', 'tac', 'toe', 'xo', 'zero kata', 'cross'],
+    accent: '#22c55e',
+    html: (title = 'Tic-Tac-Toe') =>
+      base(
+        title,
+        '#22c55e',
+        `.wrap{max-width:420px;text-align:center}.b{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin:1.25rem 0}
+.b button{aspect-ratio:1;font-size:2.6rem;background:var(--card2);color:var(--text);border-radius:16px}.b button.w{background:var(--accent);color:#fff}
+.score{display:flex;justify-content:space-around}.score b{display:block;font-size:1.5rem}`,
+        `<div class="wrap"><h1 class="grad">${title}</h1><div class="row" style="justify-content:center;margin-top:.75rem"><button class="ghost" id="mode">Mode: vs Computer</button><button class="ghost" id="rs">New round</button></div>
+<div class="b" id="b"></div><p id="st" class="muted">Your turn (X)</p><div class="card score" style="margin-top:1rem"><div>X<b id="sx">0</b></div><div>Draw<b id="sd">0</b></div><div>O<b id="so">0</b></div></div></div>`,
+        `const L=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];let s,turn,over,cpu=true,sc=JSON.parse(localStorage.getItem('lp-ttt')||'{"X":0,"O":0,"D":0}');const $=id=>document.getElementById(id);
+const win=b=>{for(const l of L)if(b[l[0]]&&b[l[0]]===b[l[1]]&&b[l[1]]===b[l[2]])return l;return null};
+function mm(b,p){const w=win(b);if(w)return{v:b[w[0]]==='O'?1:-1};if(b.every(Boolean))return{v:0};let best={v:p==='O'?-2:2};
+b.forEach((c,i)=>{if(c)return;b[i]=p;const r=mm(b,p==='O'?'X':'O').v;b[i]=null;if(p==='O'?r>best.v:r<best.v)best={v:r,i}});return best}
+function draw(){$('b').innerHTML='';const w=win(s);s.forEach((c,i)=>{const x=document.createElement('button');x.textContent=c||'';x.setAttribute('aria-label','Cell '+(i+1));if(w&&w.includes(i))x.className='w';x.onclick=()=>play(i);$('b').appendChild(x)});
+$('sx').textContent=sc.X;$('so').textContent=sc.O;$('sd').textContent=sc.D}
+function end(t){over=true;sc[t]++;localStorage.setItem('lp-ttt',JSON.stringify(sc));$('st').textContent=t==='D'?"It's a draw 🤝":t+' wins! 🎉'}
+function play(i){if(over||s[i])return;s[i]=turn;if(win(s)){draw();return end(turn)}if(s.every(Boolean)){draw();return end('D')}turn=turn==='X'?'O':'X';$('st').textContent=turn+"'s turn";draw();
+if(cpu&&turn==='O')setTimeout(()=>play(mm(s.slice(),'O').i),350)}
+function reset(){s=Array(9).fill(null);turn='X';over=false;$('st').textContent='Your turn (X)';draw()}
+$('rs').onclick=reset;$('mode').onclick=()=>{cpu=!cpu;$('mode').textContent='Mode: '+(cpu?'vs Computer':'2 Players');reset()};reset();`,
+      ),
+  },
+  {
+    id: 'converter',
+    name: 'Unit Converter',
+    emoji: '📏',
+    category: 'Utility',
+    description: 'Convert length, weight, temperature, area and speed instantly.',
+    keywords: ['convert', 'converter', 'unit', 'measure', 'temperature', 'length', 'weight'],
+    accent: '#eab308',
+    html: (title = 'Unit Converter') =>
+      base(
+        title,
+        '#eab308',
+        `.tabs{display:flex;flex-wrap:wrap;gap:.4rem;margin:1rem 0}.tabs button{background:var(--card2);color:var(--muted)}.tabs button.on{background:var(--accent);color:#111}
+.g{display:grid;grid-template-columns:1fr auto 1fr;gap:.75rem;align-items:end}.g label{font-size:.8rem;color:var(--muted)}.big{font-size:1.6rem;font-weight:700}
+.list{margin-top:1rem;display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:.5rem}.list div{background:var(--card2);padding:.6rem .8rem;border-radius:12px;font-size:.9rem}`,
+        `<div class="wrap"><h1 class="grad">${title}</h1><div class="tabs" id="tabs"></div><div class="card"><div class="g">
+<div><label for="v">Value</label><input id="v" type="number" value="1" class="big"/><select id="f" aria-label="From unit" style="margin-top:.5rem"></select></div>
+<button class="ghost" id="sw" aria-label="Swap units">⇄</button>
+<div><label>Result</label><div class="big" id="out" style="padding:.6rem 0">–</div><select id="t" aria-label="To unit" style="margin-top:.5rem"></select></div></div>
+<div class="list" id="all"></div></div></div>`,
+        `const U={Length:{m:1,km:1000,cm:.01,mm:.001,mile:1609.344,yard:.9144,foot:.3048,inch:.0254},Weight:{kg:1,g:.001,mg:1e-6,tonne:1000,pound:.45359237,ounce:.0283495},
+Area:{'m²':1,'km²':1e6,hectare:1e4,acre:4046.86,'ft²':.092903},Speed:{'m/s':1,'km/h':1/3.6,mph:.44704,knot:.514444},Temperature:{'°C':0,'°F':0,K:0}};let cat='Length';const $=id=>document.getElementById(id);
+const toC={'°C':v=>v,'°F':v=>(v-32)*5/9,K:v=>v-273.15},fromC={'°C':v=>v,'°F':v=>v*9/5+32,K:v=>v+273.15};
+const conv=(v,f,t)=>cat==='Temperature'?fromC[t](toC[f](v)):v*U[cat][f]/U[cat][t];const fmt=n=>isFinite(n)?(+n.toPrecision(8)).toLocaleString():'–';
+function opts(){const k=Object.keys(U[cat]);$('f').innerHTML=$('t').innerHTML=k.map(u=>'<option>'+u+'</option>').join('');$('t').selectedIndex=1;calc()}
+function calc(){const v=+$('v').value;$('out').textContent=fmt(conv(v,$('f').value,$('t').value))+' '+$('t').value;
+$('all').innerHTML=Object.keys(U[cat]).filter(u=>u!==$('f').value).map(u=>'<div><b>'+fmt(conv(v,$('f').value,u))+'</b> '+u+'</div>').join('')}
+$('tabs').innerHTML=Object.keys(U).map(c=>'<button data-c="'+c+'">'+c+'</button>').join('');
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{cat=b.dataset.c;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));opts()});
+['v','f','t'].forEach(id=>$(id).oninput=calc);$('sw').onclick=()=>{const a=$('f').value;$('f').value=$('t').value;$('t').value=a;calc()};document.querySelector('#tabs button').click();`,
+      ),
+  },
+  {
+    id: 'draw',
+    name: 'Drawing Pad',
+    emoji: '🎨',
+    category: 'Fun',
+    description: 'Sketch with brushes and colors, undo strokes and save as PNG.',
+    keywords: ['draw', 'drawing', 'paint', 'sketch', 'canvas', 'doodle', 'art'],
+    accent: '#d946ef',
+    html: (title = 'Drawing Pad') =>
+      base(
+        title,
+        '#d946ef',
+        `body{display:flex;flex-direction:column;height:100vh}.bar{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;padding:.75rem 1rem;border-bottom:1px solid var(--line);background:var(--card)}
+.sw{width:28px;height:28px;border-radius:50%;padding:0;border:2px solid transparent}.sw.on{border-color:var(--text)}canvas{flex:1;width:100%;background:#fff;touch-action:none;cursor:crosshair}
+input[type=range]{width:110px;padding:0}`,
+        `<div class="bar"><b class="grad">${title}</b><span id="sw" class="row"></span><input type="color" id="c" value="#111827" aria-label="Custom color" style="width:40px;height:32px;padding:2px"/>
+<label class="row muted">Size <input type="range" id="s" min="1" max="40" value="6" aria-label="Brush size"/></label><button class="ghost" id="er">🧽 Eraser</button><button class="ghost" id="u">↶ Undo</button><button class="ghost" id="cl">Clear</button><button id="sv">Save PNG</button></div><canvas id="cv"></canvas>`,
+        `const cv=document.getElementById('cv'),x=cv.getContext('2d'),C=['#111827','#ef4444','#f59e0b','#22c55e','#3b82f6','#a855f7','#ec4899'];let col=C[0],erase=false,strokes=JSON.parse(localStorage.getItem('lp-draw')||'[]'),cur=null;
+const $=id=>document.getElementById(id);$('sw').innerHTML=C.map(c=>'<button class="sw" style="background:'+c+'" data-c="'+c+'" aria-label="Color '+c+'"></button>').join('');
+function pick(c){col=c;erase=false;$('c').value=c;document.querySelectorAll('.sw').forEach(b=>b.classList.toggle('on',b.dataset.c===c))}
+document.querySelectorAll('.sw').forEach(b=>b.onclick=()=>pick(b.dataset.c));$('c').oninput=e=>pick(e.target.value);pick(col);
+function size(){const r=cv.getBoundingClientRect();cv.width=r.width*devicePixelRatio;cv.height=r.height*devicePixelRatio;x.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);redraw()}
+function line(s){x.strokeStyle=s.c;x.lineWidth=s.w;x.lineCap=x.lineJoin='round';x.beginPath();s.p.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));if(s.p.length===1)x.lineTo(s.p[0][0]+.1,s.p[0][1]);x.stroke()}
+function redraw(){x.clearRect(0,0,cv.width,cv.height);strokes.forEach(line)}const save=()=>localStorage.setItem('lp-draw',JSON.stringify(strokes));
+const pt=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);cur={c:erase?'#ffffff':col,w:+$('s').value*(erase?3:1),p:[pt(e)]};strokes.push(cur);line(cur)};
+cv.onpointermove=e=>{if(!cur)return;cur.p.push(pt(e));line(cur)};cv.onpointerup=()=>{cur=null;save()};
+$('er').onclick=()=>{erase=!erase;$('er').textContent=erase?'🖌️ Brush':'🧽 Eraser'};$('u').onclick=()=>{strokes.pop();redraw();save()};$('cl').onclick=()=>{strokes=[];redraw();save()};
+$('sv').onclick=()=>{const a=document.createElement('a');a.href=cv.toDataURL('image/png');a.download='drawing.png';a.click()};addEventListener('resize',size);size();`,
+      ),
+  },
 ];
 
 export const templateById = (id: string) => TEMPLATES.find((t) => t.id === id);

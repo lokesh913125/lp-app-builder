@@ -99,9 +99,13 @@ export type GenerateRequest = {
   history: { role: 'user' | 'assistant'; content: string }[];
   signal: AbortSignal;
   onText: (fullText: string) => void;
+  /** Optional reference image (JPEG, base64 without data: prefix). */
+  image?: string;
 };
 
-function buildUserMessage(prompt: string, currentCode: string) {
+function buildUserMessage(prompt: string, currentCode: string, hasImage = false) {
+  const imageNote = hasImage ? '\n\nUse the attached image as the visual reference: match its layout, content and style as closely as you can.' : '';
+  prompt = (prompt || 'Recreate this design as a working app.') + imageNote;
   if (!currentCode.trim()) return `Build this app:\n\n${prompt}`;
   return `Here is the current app:\n\n\`\`\`html\n${currentCode}\n\`\`\`\n\nApply this change and return the complete updated file:\n\n${prompt}`;
 }
@@ -117,12 +121,13 @@ function trimHistory(history: GenerateRequest['history']) {
 export async function generate(req: GenerateRequest): Promise<string> {
   const { settings } = req;
   const provider = settings.provider;
-  if (provider === 'demo') return demoGenerate(req.prompt, req.currentCode, req.onText, req.signal);
+  if (provider === 'demo') return demoGenerate(req.prompt, req.currentCode, req.onText, req.signal, !!req.image);
+  if (req.image && provider === 'deepseek') throw new Error('DeepSeek models cannot read images. Switch to Claude, Gemini or OpenRouter to build from a screenshot.');
 
   const key = settings.keys[provider]?.trim();
   if (!key) throw new Error(`Add your ${providerById(provider).name} API key in Settings, or switch to the Demo Engine.`);
   const model = modelFor(settings, provider);
-  const messages = [...trimHistory(req.history), { role: 'user' as const, content: buildUserMessage(req.prompt, req.currentCode) }];
+  const messages = [...trimHistory(req.history), { role: 'user' as const, content: buildUserMessage(req.prompt, req.currentCode, !!req.image) }];
 
   switch (provider) {
     case 'anthropic':
@@ -156,7 +161,17 @@ async function generateClaude(key: string, model: string, messages: Msg[], req: 
         output_config: { effort: 'medium' },
         betas: ['server-side-fallback-2026-07-01'],
         fallbacks: 'default',
-        messages,
+        messages: messages.map((m, i) =>
+          i === messages.length - 1 && req.image
+            ? {
+                role: m.role,
+                content: [
+                  { type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data: req.image } },
+                  { type: 'text' as const, text: m.content },
+                ],
+              }
+            : m,
+        ),
       },
       { signal: req.signal },
     );
@@ -224,7 +239,14 @@ async function generateOpenAICompatible(
     body: JSON.stringify({
       model,
       stream: true,
-      messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages],
+      messages: [
+        { role: 'system', content: SYSTEM_PROMPT },
+        ...messages.map((m, i) =>
+          i === messages.length - 1 && req.image
+            ? { role: m.role, content: [{ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${req.image}` } }, { type: 'text', text: m.content }] }
+            : m,
+        ),
+      ],
     }),
   });
   if (!res.ok) throw await errorFrom(res, providerById(req.settings.provider).name);
@@ -251,7 +273,13 @@ async function generateGemini(key: string, model: string, messages: Msg[], req: 
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-      contents: messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
+      contents: messages.map((m, i) => ({
+        role: m.role === 'assistant' ? 'model' : 'user',
+        parts: [
+          ...(i === messages.length - 1 && req.image ? [{ inlineData: { mimeType: 'image/jpeg', data: req.image } }] : []),
+          { text: m.content },
+        ],
+      })),
     }),
   });
   if (!res.ok) throw await errorFrom(res, 'Gemini');

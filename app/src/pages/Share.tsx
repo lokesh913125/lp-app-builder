@@ -58,7 +58,7 @@ export default function Share({ token }: { token: string }) {
           </Button>
         </div>
       </header>
-      <iframe title={title} srcDoc={withRuntime(code)} sandbox="allow-scripts allow-forms allow-modals allow-popups" className="flex-1 border-0 bg-white" />
+      <iframe title={title} srcDoc={withRuntime(code)} sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads" className="flex-1 border-0 bg-white" />
     </div>
   );
 }

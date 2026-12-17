@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  ArrowRight, Bug, Code2, Command, Download, History, Laptop, Link2, MessageSquareText, Smartphone, Sparkles, WifiOff, Wand2, Zap,
+  ArrowRight, Bug, Code2, Command, Download, History, ImagePlus, Laptop, Link2, MessageSquareText, Mic, MousePointerClick, QrCode, Sparkles, WifiOff, Wand2, Zap,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
@@ -115,13 +115,16 @@ function StudioMock() {
 
 const FEATURES = [
   { icon: MessageSquareText, title: 'Chat to build', text: 'Describe an app in plain English or Hinglish. Keep chatting to refine it.' },
-  { icon: Zap, title: 'Live streaming preview', text: 'Watch code stream in and the app render the moment it is ready.' },
-  { icon: Smartphone, title: 'Device modes', text: 'Preview on desktop, tablet and phone sizes with one click.' },
-  { icon: History, title: 'Version history', text: 'Every change is a snapshot. Jump back to any version instantly.' },
+  { icon: MousePointerClick, title: 'Visual edit', text: 'Click any button, card or heading in your app and tell the AI how to change just that part.' },
+  { icon: ImagePlus, title: 'Screenshot to app', text: 'Paste a screenshot or a photo of a paper sketch and get a working app that matches it.' },
+  { icon: Mic, title: 'Voice prompts', text: 'Speak your idea in English or Hindi instead of typing it.' },
+  { icon: QrCode, title: 'QR code sharing', text: 'Share links come with a QR code, so you can open your app on a phone in a second.' },
+  { icon: Zap, title: 'Live streaming preview', text: 'Watch code stream in, then preview on desktop, tablet and phone sizes.' },
+  { icon: History, title: 'Undo, redo & history', text: 'Every change is a snapshot. Press Ctrl Z or jump back to any version.' },
   { icon: Link2, title: 'Share links', text: 'The whole app is compressed into a link. No hosting, no sign-up.' },
   { icon: Bug, title: 'Console + AI fix', text: 'See errors from your app and fix them with one click.' },
   { icon: Code2, title: 'Edit the code', text: 'A real code editor sits beside the preview when you want control.' },
-  { icon: Download, title: 'Export anywhere', text: 'Download a single HTML file and host it on any static host.' },
+  { icon: Download, title: 'Export & backup', text: 'Download any app as one HTML file, or back up all your apps in one click.' },
   { icon: WifiOff, title: 'Works without a key', text: 'The built-in Demo Engine builds from smart templates, offline.' },
 ];
 

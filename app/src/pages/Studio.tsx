@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, ArrowUp, Bug, Check, ChevronDown, Code2, Copy, Download, ExternalLink, Eye, History, Laptop, Loader2, MessageSquare,
-  Monitor, RotateCcw, Share2, Smartphone, Sparkles, Square, Tablet, Terminal, Trash2, Wand2,
+  ArrowLeft, ArrowUp, Bug, Check, ChevronDown, Code2, Copy, Download, ExternalLink, Eye, History, ImagePlus, Laptop, Loader2, MessageSquare,
+  Mic, MicOff, Monitor, MousePointerClick, Redo2, RotateCcw, Share2, Smartphone, Sparkles, Square, Tablet, Terminal, Trash2, Undo2, Wand2, X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -17,7 +17,9 @@ import { useAISettings } from '@/lib/useAISettings';
 import { extractHtml, extractSummary, generate, modelFor, providerById } from '@/lib/ai';
 import { getProject, saveProject, type ChatMessage, type Project } from '@/lib/storage';
 import { appDataKey, loadAppData, withRuntime, type RuntimeMessage } from '@/lib/runtime';
-import { encodeShare, shareUrl } from '@/lib/share';
+import { fileToJpeg, stripDataUrl } from '@/lib/image';
+import { useSpeech } from '@/lib/useSpeech';
+import { ShareDialog } from '@/components/app/ShareDialog';
 import { downloadFile, openInNewTab, slugify } from '@/lib/download';
 import { navigate } from '@/lib/router';
 import { cn } from '@/lib/utils';
@@ -33,8 +35,17 @@ const DEMO_SUGGESTIONS = ['Make it pink', 'Use a light theme', 'Make corners rou
 
 function titleFromPrompt(prompt: string) {
   const named = prompt.match(/(?:called|named|naam)\s+["“']?([^"”'.,]{2,30})/i)?.[1];
-  const base = named ?? prompt.replace(/^(build|make|create|banao|bana do)\s+(me\s+)?(an?\s+)?/i, '').split(/\s+/).slice(0, 4).join(' ');
-  const t = base.trim().replace(/[.!?]+$/, '');
+  const STOP = /^(a|an|the|for|with|my|of|to|in|and|that|ka|ki|ke|ek|me|mere|liye|banao|bana|do|chahiye|please)$/i;
+  let words = (named ?? prompt.replace(/^(please\s+)?(build|make|create|banao|bana do)\s+(me\s+)?/i, ''))
+    .replace(/[.!?,]+/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!named) {
+    while (words.length && STOP.test(words[0])) words = words.slice(1);
+    words = words.slice(0, 4);
+    while (words.length > 1 && STOP.test(words[words.length - 1])) words = words.slice(0, -1);
+  }
+  const t = words.join(' ').trim();
   return t ? t.charAt(0).toUpperCase() + t.slice(1) : 'Untitled app';
 }
 
@@ -89,16 +100,45 @@ function StudioInner({ initial }: { initial: Project }) {
   const chatEndRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [attachment, setAttachment] = useState<{ full: string; thumb: string } | null>(null);
+  const [picked, setPicked] = useState<{ label: string; html: string; text: string } | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [voiceLang, setVoiceLang] = useState<'hi-IN' | 'en-IN'>('en-IN');
+  const inputBeforeVoice = useRef('');
+  const speech = useSpeech((text) => setInput((inputBeforeVoice.current ? inputBeforeVoice.current + ' ' : '') + text));
+
+  const attachFile = useCallback(async (file: File | Blob | null | undefined) => {
+    if (!file || !file.type.startsWith('image/')) return;
+    try {
+      const [full, thumb] = await Promise.all([fileToJpeg(file, 1280), fileToJpeg(file, 160, 0.7)]);
+      setAttachment({ full, thumb });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Could not read that image.');
+    }
+  }, []);
+
+  const channelRef = useRef('');
+  const postToPreview = useCallback((msg: Record<string, unknown>) => {
+    iframeRef.current?.contentWindow?.postMessage({ __lp: channelRef.current, ...msg }, '*');
+  }, []);
 
   // Preview document: rebuilt when code changes or on manual reload.
   const channel = useMemo(() => `${project.id}:${Math.random().toString(36).slice(2)}`, [project.id]);
+  useEffect(() => {
+    channelRef.current = channel;
+  }, [channel]);
   const previewDoc = useMemo(
     () => (project.code ? withRuntime(project.code, { channel, data: loadAppData(project.id) }) : ''),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [project.code, reloadKey, channel],
   );
 
-  useEffect(() => setLogs([]), [previewDoc]);
+  useEffect(() => {
+    setLogs([]);
+    setPicking(false);
+  }, [previewDoc]);
 
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
@@ -106,6 +146,12 @@ function StudioInner({ initial }: { initial: Project }) {
       if (!m || m.__lp !== channel || e.source !== iframeRef.current?.contentWindow) return;
       if (m.t === 'storage') localStorage.setItem(appDataKey(project.id), JSON.stringify(m.data));
       if (m.t === 'console') setLogs((l) => [...l.slice(-199), { level: m.level, msg: String(m.msg).slice(0, 2000), at: Date.now() }]);
+      if (m.t === 'picked') {
+        setPicked({ label: String(m.label).slice(0, 80), html: String(m.html).slice(0, 1600), text: String(m.text).slice(0, 80) });
+        setPicking(false);
+        setMobilePane('chat');
+        requestAnimationFrame(() => inputRef.current?.focus());
+      }
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
@@ -121,9 +167,23 @@ function StudioInner({ initial }: { initial: Project }) {
   const send = useCallback(
     async (raw: string) => {
       const prompt = raw.trim();
-      if (!prompt || busy) return;
+      if ((!prompt && !attachment) || busy) return;
+      if (speech.listening) speech.stop();
       const current = projectRef.current;
-      const userMsg: ChatMessage = { role: 'user', content: prompt, at: Date.now() };
+      const image = attachment;
+      const target = picked && current.code ? picked : null;
+      const userMsg: ChatMessage = {
+        role: 'user',
+        content: prompt || 'Build an app from this image',
+        at: Date.now(),
+        ...(image ? { image: image.thumb } : {}),
+        ...(target ? { target: target.label } : {}),
+      };
+      const aiPrompt = target
+        ? `Change only this element (and any CSS/JS it needs); keep everything else exactly the same.\n\nElement ${target.label}:\n\`\`\`html\n${target.html}\n\`\`\`\n\nRequested change: ${prompt}`
+        : prompt;
+      setAttachment(null);
+      setPicked(null);
       const isFirst = !current.code && current.name === 'Untitled app';
       update({ messages: [...current.messages, userMsg], ...(isFirst ? { name: titleFromPrompt(prompt) } : {}) });
       setInput('');
@@ -135,7 +195,8 @@ function StudioInner({ initial }: { initial: Project }) {
       try {
         const text = await generate({
           settings,
-          prompt,
+          prompt: aiPrompt,
+          image: image ? stripDataUrl(image.full) : undefined,
           currentCode: current.code,
           history: current.messages.map((m) => ({ role: m.role, content: m.content })),
           signal: controller.signal,
@@ -151,7 +212,7 @@ function StudioInner({ initial }: { initial: Project }) {
         update({
           code: html,
           messages: [...after.messages, { role: 'assistant', content: summary, at: Date.now() }],
-          history: [...after.history, { code: html, at: Date.now(), label: prompt.slice(0, 80) }].slice(-40),
+          history: [...after.history, { code: html, at: Date.now(), label: (target ? `[${target.label}] ` : '') + (prompt || 'Built from image').slice(0, 80) }].slice(-40),
         });
         setTab('preview');
         setMobilePane('app');
@@ -167,7 +228,7 @@ function StudioInner({ initial }: { initial: Project }) {
         abortRef.current = null;
       }
     },
-    [busy, settings, update],
+    [busy, settings, update, attachment, picked, speech],
   );
 
   // Auto-run a prompt passed from the landing page.
@@ -182,11 +243,49 @@ function StudioInner({ initial }: { initial: Project }) {
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  const share = async () => {
-    if (!project.code) return;
-    const url = shareUrl(await encodeShare(project.code));
-    await navigator.clipboard.writeText(url).catch(() => {});
-    toast.success('Share link copied!', { description: 'Anyone with the link can open this app.' });
+  const share = () => {
+    if (project.code) setShareOpen(true);
+  };
+
+  // Undo / redo walk through saved versions without creating new ones.
+  const versionIndex = useMemo(() => {
+    for (let i = project.history.length - 1; i >= 0; i--) if (project.history[i].code === project.code) return i;
+    return -1;
+  }, [project.history, project.code]);
+  const canUndo = versionIndex > 0 && !busy;
+  const canRedo = versionIndex >= 0 && versionIndex < project.history.length - 1 && !busy;
+  const undo = useCallback(() => {
+    if (canUndo) update({ code: projectRef.current.history[versionIndex - 1].code });
+  }, [canUndo, versionIndex, update]);
+  const redo = useCallback(() => {
+    if (canRedo) update({ code: projectRef.current.history[versionIndex + 1].code });
+  }, [canRedo, versionIndex, update]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (el.closest('input, textarea, [contenteditable]')) return;
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' && e.key.toLowerCase() !== 'y') return;
+      e.preventDefault();
+      if (e.key.toLowerCase() === 'y' || e.shiftKey) redo();
+      else undo();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [undo, redo]);
+
+  const togglePicking = () => {
+    const next = !picking;
+    setPicking(next);
+    setTab('preview');
+    setMobilePane('app');
+    postToPreview({ t: 'pick', on: next });
+  };
+
+  const toggleVoice = () => {
+    if (speech.listening) return speech.stop();
+    inputBeforeVoice.current = input.trim();
+    speech.start(voiceLang, (msg) => toast.error(msg));
   };
 
   const commitEditor = () => {
@@ -227,6 +326,24 @@ function StudioInner({ initial }: { initial: Project }) {
         </button>
 
         <div className="ml-auto flex items-center gap-1">
+          <div className="hidden sm:flex items-center">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon-sm" onClick={undo} disabled={!canUndo} aria-label="Undo">
+                  <Undo2 className="size-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Undo (Ctrl Z)</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon-sm" onClick={redo} disabled={!canRedo} aria-label="Redo">
+                  <Redo2 className="size-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Redo (Ctrl Shift Z)</TooltipContent>
+            </Tooltip>
+          </div>
           <div className="hidden lg:flex items-center rounded-lg border p-0.5">
             {([['desktop', Monitor], ['tablet', Tablet], ['mobile', Smartphone]] as const).map(([d, Icon]) => (
               <Tooltip key={d}>
@@ -300,6 +417,12 @@ function StudioInner({ initial }: { initial: Project }) {
                     m.role === 'user' ? 'rounded-br-sm bg-primary text-primary-foreground' : 'rounded-bl-sm bg-secondary',
                   )}
                 >
+                  {m.target && (
+                    <span className="mb-1 flex w-fit items-center gap-1 rounded-md bg-black/20 px-1.5 py-0.5 font-mono text-[11px]">
+                      <MousePointerClick className="size-3" /> {m.target}
+                    </span>
+                  )}
+                  {m.image && <img src={m.image} alt="Attached reference" className="mb-1.5 max-h-32 rounded-lg" />}
                   {m.content}
                 </div>
               </div>
@@ -327,8 +450,46 @@ function StudioInner({ initial }: { initial: Project }) {
                 ))}
               </div>
             )}
-            <div className="rounded-xl border bg-card focus-within:border-primary/60 focus-within:ring-2 focus-within:ring-primary/20">
+            <div
+              className="rounded-xl border bg-card focus-within:border-primary/60 focus-within:ring-2 focus-within:ring-primary/20"
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                attachFile(e.dataTransfer.files?.[0]);
+              }}
+            >
+              {(attachment || picked) && (
+                <div className="flex flex-wrap items-center gap-2 px-3 pt-2.5">
+                  {attachment && (
+                    <span className="relative">
+                      <img src={attachment.thumb} alt="Attachment" className="h-14 rounded-lg border" />
+                      <button
+                        onClick={() => setAttachment(null)}
+                        aria-label="Remove image"
+                        className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-foreground text-background"
+                      >
+                        <X className="size-3" />
+                      </button>
+                    </span>
+                  )}
+                  {picked && (
+                    <span className="flex min-w-0 items-center gap-1.5 rounded-lg bg-fuchsia-500/15 px-2 py-1 text-xs text-fuchsia-300">
+                      <MousePointerClick className="size-3.5 shrink-0" />
+                      <span className="truncate font-mono">{picked.label}</span>
+                      {picked.text && <span className="truncate opacity-70">“{picked.text.slice(0, 24)}”</span>}
+                      <button onClick={() => setPicked(null)} aria-label="Clear selected element"><X className="size-3.5" /></button>
+                    </span>
+                  )}
+                </div>
+              )}
               <textarea
+                onPaste={(e) => {
+                  const file = Array.from(e.clipboardData.files).find((f) => f.type.startsWith('image/'));
+                  if (file) {
+                    e.preventDefault();
+                    attachFile(file);
+                  }
+                }}
                 ref={inputRef}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
@@ -339,20 +500,72 @@ function StudioInner({ initial }: { initial: Project }) {
                   }
                 }}
                 rows={2}
-                placeholder={project.code ? 'Ask for a change…' : 'Describe your app…'}
+                placeholder={
+                  speech.listening
+                    ? 'Listening… speak now'
+                    : picked
+                      ? `What should change in ${picked.label}?`
+                      : project.code
+                        ? 'Ask for a change… (paste or drop an image too)'
+                        : 'Describe your app, or attach a screenshot…'
+                }
                 aria-label="Message"
                 className="w-full resize-none bg-transparent px-3 pt-2.5 text-sm outline-none"
               />
-              <div className="flex items-center justify-between px-2 pb-2">
+              <div className="flex items-center gap-1 px-2 pb-2">
                 <button onClick={openSettings} className="flex items-center gap-1.5 rounded-md px-1.5 py-1 text-xs text-muted-foreground hover:text-foreground">
                   <span className={cn('size-2 rounded-full bg-gradient-to-br', provider.color)} /> {provider.name}
                 </button>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    attachFile(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
+                />
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button variant="ghost" size="icon-sm" className="ml-auto" onClick={() => fileRef.current?.click()} aria-label="Attach image">
+                      <ImagePlus className="size-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Build from a screenshot or sketch</TooltipContent>
+                </Tooltip>
+                {speech.supported && (
+                  <>
+                    <button
+                      onClick={() => setVoiceLang(voiceLang === 'en-IN' ? 'hi-IN' : 'en-IN')}
+                      className="rounded px-1 text-[10px] font-semibold text-muted-foreground hover:text-foreground"
+                      aria-label="Voice language"
+                      title="Voice language"
+                    >
+                      {voiceLang === 'en-IN' ? 'EN' : 'हि'}
+                    </button>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant={speech.listening ? 'destructive' : 'ghost'}
+                          size="icon-sm"
+                          onClick={toggleVoice}
+                          aria-label={speech.listening ? 'Stop voice input' : 'Voice input'}
+                          className={cn(speech.listening && 'animate-pulse')}
+                        >
+                          {speech.listening ? <MicOff className="size-4" /> : <Mic className="size-4" />}
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>Speak your prompt ({voiceLang === 'en-IN' ? 'English' : 'Hindi'})</TooltipContent>
+                    </Tooltip>
+                  </>
+                )}
                 {busy ? (
                   <Button size="icon-sm" variant="secondary" onClick={() => abortRef.current?.abort()} aria-label="Stop">
                     <Square className="size-3.5 fill-current" />
                   </Button>
                 ) : (
-                  <Button size="icon-sm" onClick={() => send(input)} disabled={!input.trim()} aria-label="Send">
+                  <Button size="icon-sm" onClick={() => send(input)} disabled={!input.trim() && !attachment} aria-label="Send">
                     <ArrowUp className="size-4" />
                   </Button>
                 )}
@@ -388,9 +601,20 @@ function StudioInner({ initial }: { initial: Project }) {
               </button>
             ))}
             {tab === 'preview' && project.code && (
-              <Button variant="ghost" size="icon-sm" className="ml-auto" onClick={() => setReloadKey((k) => k + 1)} aria-label="Reload preview">
-                <RotateCcw className="size-4" />
-              </Button>
+              <div className="ml-auto flex items-center gap-1">
+                <Button
+                  variant={picking ? 'default' : 'outline'}
+                  size="sm"
+                  className={cn('h-7 gap-1.5', picking && 'bg-fuchsia-600 hover:bg-fuchsia-600/90')}
+                  onClick={togglePicking}
+                  disabled={busy}
+                >
+                  <MousePointerClick className="size-3.5" /> {picking ? 'Click an element…' : 'Visual edit'}
+                </Button>
+                <Button variant="ghost" size="icon-sm" onClick={() => setReloadKey((k) => k + 1)} aria-label="Reload preview">
+                  <RotateCcw className="size-4" />
+                </Button>
+              </div>
             )}
           </div>
 
@@ -403,7 +627,7 @@ function StudioInner({ initial }: { initial: Project }) {
                     key={reloadKey}
                     title={`${project.name} preview`}
                     srcDoc={previewDoc}
-                    sandbox="allow-scripts allow-forms allow-modals allow-popups"
+                    sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads"
                     className={cn('h-full border-0 bg-white transition-all duration-300', device !== 'desktop' && 'rounded-2xl border shadow-2xl')}
                     style={{ width: DEVICE_WIDTH[device], maxWidth: '100%' }}
                   />
@@ -500,6 +724,22 @@ function StudioInner({ initial }: { initial: Project }) {
               </div>
             )}
 
+            {!busy && tab === 'preview' && errors > 0 && (
+              <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-3 rounded-full border border-red-500/30 bg-red-950/90 py-1.5 pl-4 pr-1.5 text-sm text-red-100 shadow-xl backdrop-blur">
+                <Bug className="size-4" /> {errors} error{errors > 1 ? 's' : ''} in your app
+                <Button
+                  size="sm"
+                  className="h-7 gap-1.5 rounded-full bg-white text-red-900 hover:bg-white/90"
+                  onClick={() =>
+                    send(`Fix these errors in the app:\n${logs.filter((l) => l.level === 'error').slice(-5).map((l) => `- ${l.msg}`).join('\n')}`)
+                  }
+                >
+                  <Wand2 className="size-3.5" /> Fix with AI
+                </Button>
+                <button onClick={() => setTab('console')} className="pr-2 text-xs text-red-200 underline-offset-2 hover:underline">Details</button>
+              </div>
+            )}
+
             {busy && tab === 'preview' && (
               <div className="absolute inset-0 flex items-end justify-center bg-background/60 p-6 backdrop-blur-sm">
                 <div className="w-full max-w-xl overflow-hidden rounded-xl border bg-[#0b0d14] shadow-2xl">
@@ -515,6 +755,8 @@ function StudioInner({ initial }: { initial: Project }) {
           </div>
         </main>
       </div>
+
+      <ShareDialog code={project.code} name={project.name} open={shareOpen} onOpenChange={setShareOpen} />
 
       {/* Mobile pane switcher */}
       <div className="flex shrink-0 border-t lg:hidden">

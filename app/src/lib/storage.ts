@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 
-export type ChatMessage = { role: 'user' | 'assistant'; content: string; at: number };
+export type ChatMessage = {
+  role: 'user' | 'assistant';
+  content: string;
+  at: number;
+  /** Small thumbnail of an attached reference image. */
+  image?: string;
+  /** Label of the element picked with Visual Edit. */
+  target?: string;
+};
 export type Snapshot = { code: string; at: number; label: string };
 
 export type Project = {

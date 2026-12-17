@@ -67,7 +67,7 @@ export default function Templates() {
             <Button size="sm" className="mr-8" onClick={() => preview && newApp(undefined, preview.id)}>Use template</Button>
           </DialogHeader>
           {preview && (
-            <iframe title={preview.name} srcDoc={withRuntime(preview.html())} sandbox="allow-scripts allow-forms allow-modals" className="h-[70vh] w-full border-0" />
+            <iframe title={preview.name} srcDoc={withRuntime(preview.html())} sandbox="allow-scripts allow-forms allow-modals allow-downloads" className="h-[70vh] w-full border-0" />
           )}
         </DialogContent>
       </Dialog>

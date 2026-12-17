@@ -6,20 +6,29 @@ Describe an app in plain words and get a working, shareable web app in seconds. 
 
 - **Chat to build**: describe an app, then keep chatting to change it. Code streams in live.
 - **Multiple AI models**: Claude, Gemini, Groq, DeepSeek and OpenRouter. Bring your own key (stored only in your browser).
-- **Demo Engine**: works with no API key at all. Builds from 10 smart templates and understands simple edits (colors, light/dark theme, corner style, text size, app name).
+- **Demo Engine**: works with no API key at all. Builds from 14 smart templates and understands simple edits (colors, light/dark theme, corner style, text size, app name).
 - **Live preview** with desktop, tablet and phone sizes.
+- **Visual edit**: click any element in the preview and tell the AI how to change only that part.
+- **Screenshot / sketch to app**: attach, paste or drop an image and the AI builds a matching app (Claude, Gemini, OpenRouter).
+- **Voice prompts** in English or Hindi.
+- **Undo / redo** (`Ctrl+Z`, `Ctrl+Shift+Z`) across versions.
+- **Error banner** with one-click "Fix with AI" when your app throws errors.
 - **Code editor** with line numbers, Tab indent and `Ctrl+S` to save and run.
 - **Version history**: every change is a snapshot you can restore.
 - **Console + Fix with AI**: errors from your app show up in the Studio with a one-click fix.
-- **Share links**: the whole app is compressed into a URL. Anyone with the link can open or remix it.
+- **Share links + QR code**: the whole app is compressed into a URL. Anyone with the link can open or remix it.
 - **Export**: download a single HTML file, open in a new tab or copy the code. Import HTML files too.
-- **Projects dashboard** with search, starring, duplicate and delete.
+- **Projects dashboard** with search, starring, duplicate, delete (with undo) and full backup / restore.
 - **Template gallery** with live previews.
 - **Command palette** (`Ctrl/⌘ + K`) and light/dark theme.
 
 ## Security
 
 Generated apps run in a sandboxed iframe without same-origin access, so they cannot read the builder's storage or your API keys. A small runtime shim gives each app its own private `localStorage`, saved per project.
+
+## Deploying
+
+The app is a static site. On Vercel, set the root directory to `app`, the framework to Vite, and the output directory to `dist`.
 
 ## Development
 
