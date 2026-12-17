@@ -107,11 +107,12 @@ export default function Projects() {
                     <DropdownMenuItem
                       variant="destructive"
                       onClick={() => {
-                        if (confirm(`Delete “${p.name}”? This cannot be undone.`)) {
-                          deleteProject(p.id);
-                          localStorage.removeItem(appDataKey(p.id));
-                          toast.success('App deleted');
-                        }
+                        deleteProject(p.id);
+                        const timer = setTimeout(() => localStorage.removeItem(appDataKey(p.id)), 8000);
+                        toast(`Deleted “${p.name}”`, {
+                          duration: 8000,
+                          action: { label: 'Undo', onClick: () => { clearTimeout(timer); saveProject(p); } },
+                        });
                       }}
                     >
                       <Trash2 /> Delete
