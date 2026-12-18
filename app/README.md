@@ -1,73 +1,57 @@
-# React + TypeScript + Vite
+# LP App Builder
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Describe an app in plain words and get a working, shareable web app in seconds. Everything runs in your browser.
 
-Currently, two official plugins are available:
+## Features
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+- **Chat to build**: describe an app, then keep chatting to change it. Code streams in live.
+- **Multiple AI models**: Claude, Gemini, Groq, DeepSeek and OpenRouter. Bring your own key (stored only in your browser).
+- **Demo Engine**: works with no API key at all. Builds from 14 smart templates and understands simple edits (colors, light/dark theme, corner style, text size, app name).
+- **Live preview** with desktop, tablet and phone sizes.
+- **Visual edit**: click any element in the preview and tell the AI how to change only that part.
+- **Screenshot / sketch to app**: attach, paste or drop an image and the AI builds a matching app (Claude, Gemini, OpenRouter).
+- **Voice prompts** in English or Hindi.
+- **Undo / redo** (`Ctrl+Z`, `Ctrl+Shift+Z`) across versions.
+- **Error banner** with one-click "Fix with AI" when your app throws errors.
+- **Code editor** with line numbers, Tab indent and `Ctrl+S` to save and run.
+- **Version history**: every change is a snapshot you can restore.
+- **Console + Fix with AI**: errors from your app show up in the Studio with a one-click fix.
+- **Share links + QR code**: the whole app is compressed into a URL. Anyone with the link can open or remix it.
+- **Export**: download a single HTML file, open in a new tab or copy the code. Import HTML files too.
+- **Projects dashboard** with search, starring, duplicate, delete (with undo) and full backup / restore.
+- **Template gallery** with live previews.
+- **Command palette** (`Ctrl/⌘ + K`) and light/dark theme.
 
-## React Compiler
+## Security
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Generated apps run in a sandboxed iframe without same-origin access, so they cannot read the builder's storage or your API keys. A small runtime shim gives each app its own private `localStorage`, saved per project.
 
-## Expanding the ESLint configuration
+## Deploying
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+The app is a static site. On Vercel, set the root directory to `app`, the framework to Vite, and the output directory to `dist`.
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+## Development
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+cd app
+npm install
+npm run dev      # start dev server
+npm run build    # type-check and build to dist/
+npm run lint
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+## Structure
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```
+src/
+  App.tsx                 hash router
+  pages/                  Landing, Studio, Projects, Templates, Share
+  components/app/         app shell: top bar, settings, command palette, previews
+  components/ui/          shadcn/ui components
+  lib/ai.ts               AI providers and streaming
+  lib/demo.ts             offline Demo Engine
+  lib/templates.ts        built-in app templates
+  lib/runtime.ts          sandbox runtime shim (storage + console bridge)
+  lib/share.ts            share-link compression
+  lib/storage.ts          projects saved in localStorage
 ```
