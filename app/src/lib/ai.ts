@@ -1,6 +1,6 @@
 import { demoGenerate } from './demo';
 
-export type ProviderId = 'demo' | 'anthropic' | 'groq' | 'gemini' | 'deepseek' | 'openrouter';
+export type ProviderId = 'builtin' | 'demo' | 'anthropic' | 'groq' | 'gemini' | 'deepseek' | 'openrouter';
 
 export type ProviderInfo = {
   id: ProviderId;
@@ -13,6 +13,14 @@ export type ProviderInfo = {
 };
 
 export const PROVIDERS: ProviderInfo[] = [
+  {
+    id: 'builtin',
+    name: 'LP AI (Claude)',
+    tagline: 'Built in and ready to go. Powered by Claude, no API key needed.',
+    color: 'from-indigo-400 via-fuchsia-500 to-orange-400',
+    models: ['claude-opus-5-5'],
+    needsKey: false,
+  },
   {
     id: 'demo',
     name: 'Demo Engine',
@@ -76,21 +84,13 @@ export type AISettings = {
   keys: Partial<Record<ProviderId, string>>;
 };
 
-export const DEFAULT_AI_SETTINGS: AISettings = { provider: 'demo', models: {}, keys: {} };
+export const DEFAULT_AI_SETTINGS: AISettings = { provider: 'builtin', models: {}, keys: {} };
 export const AI_SETTINGS_KEY = 'lp.ai.settings';
 
 export const modelFor = (s: AISettings, id: ProviderId) => s.models[id] || providerById(id).models[0];
 
-export const SYSTEM_PROMPT = `You are LP App Builder, an expert front-end engineer and product designer.
-You build complete, polished, working web apps as ONE self-contained HTML file.
-
-Rules:
-- Reply with a single short sentence describing what you built or changed, then the full file in one \`\`\`html code block.
-- Always return the COMPLETE file, never a diff or partial snippet.
-- Inline all CSS and JavaScript. You may load libraries only from https://cdn.jsdelivr.net or https://unpkg.com.
-- No build step, no backend. Persist user data with localStorage when it makes sense.
-- Make it responsive, accessible (labels, contrast, keyboard use) and visually modern: good spacing, a coherent color palette, subtle motion, empty states.
-- The app must work immediately when opened, with no placeholder TODOs.`;
+export { SYSTEM_PROMPT } from './prompt';
+import { SYSTEM_PROMPT } from './prompt';
 
 export type GenerateRequest = {
   settings: AISettings;
@@ -122,6 +122,8 @@ export async function generate(req: GenerateRequest): Promise<string> {
   const { settings } = req;
   const provider = settings.provider;
   if (provider === 'demo') return demoGenerate(req.prompt, req.currentCode, req.onText, req.signal, !!req.image);
+  const messagesFor = () => [...trimHistory(req.history), { role: 'user' as const, content: buildUserMessage(req.prompt, req.currentCode, !!req.image) }];
+  if (provider === 'builtin') return generateBuiltin(messagesFor(), req);
   if (req.image && provider === 'deepseek') throw new Error('DeepSeek models cannot read images. Switch to Claude, Gemini or OpenRouter to build from a screenshot.');
 
   const key = settings.keys[provider]?.trim();
@@ -147,6 +149,62 @@ export async function generate(req: GenerateRequest): Promise<string> {
 }
 
 type Msg = { role: 'user' | 'assistant'; content: string };
+
+export type BuiltinStatus = { ready: boolean; requiresCode: boolean; model: string };
+
+/** Ask the server whether the built-in AI is configured. */
+export async function builtinStatus(): Promise<BuiltinStatus | null> {
+  try {
+    const res = await fetch('/api/generate', { cache: 'no-store' });
+    if (!res.ok || !res.headers.get('content-type')?.includes('json')) return null;
+    return (await res.json()) as BuiltinStatus;
+  } catch {
+    return null;
+  }
+}
+
+const ERROR_MARK = '[[LP_ERROR]]';
+
+/** Calls our own /api/generate function, which holds the Claude key on the server. */
+async function generateBuiltin(messages: Msg[], req: GenerateRequest) {
+  let res: Response;
+  try {
+    res = await fetch('/api/generate', {
+      method: 'POST',
+      signal: req.signal,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages, image: req.image, accessCode: req.settings.keys.builtin?.trim() || undefined }),
+    });
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e;
+    throw new Error('Could not reach the LP AI server. Check your internet connection.');
+  }
+  if (!res.ok) {
+    let message = `LP AI error ${res.status}`;
+    try {
+      message = (await res.json()).error || message;
+    } catch {
+      if (res.status === 404) message = 'LP AI is only available on the deployed site. Use the Demo Engine or your own key here.';
+    }
+    throw new Error(message);
+  }
+  if (!res.body) throw new Error('Empty response from LP AI.');
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    text += decoder.decode(value, { stream: true });
+    const mark = text.indexOf(ERROR_MARK);
+    if (mark >= 0) {
+      await reader.cancel().catch(() => {});
+      throw new Error(text.slice(mark + ERROR_MARK.length).trim() || 'LP AI failed.');
+    }
+    req.onText(text);
+  }
+  return text;
+}
 
 async function generateClaude(key: string, model: string, messages: Msg[], req: GenerateRequest) {
   const { default: Anthropic } = await import('@anthropic-ai/sdk');

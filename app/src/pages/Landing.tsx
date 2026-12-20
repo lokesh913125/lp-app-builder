@@ -129,8 +129,8 @@ const FEATURES = [
 ];
 
 const FAQ = [
-  ['Do I need an API key?', 'No. The Demo Engine works out of the box. Add a key for Claude, Gemini, Groq, DeepSeek or OpenRouter in Settings for fully custom apps.'],
-  ['Where are my projects and keys stored?', 'Everything is saved in your browser’s local storage. Nothing is sent to any LP App Builder server: AI requests go straight from your browser to the provider you choose.'],
+  ['Do I need an API key?', 'No. LP AI, powered by Claude, is built in. You can also use the offline Demo Engine, or add your own key for Claude, Gemini, Groq, DeepSeek or OpenRouter in Settings.'],
+  ['Where are my projects and keys stored?', 'Your projects and keys are saved in your browser’s local storage. With LP AI, your prompts and app code go through this site’s server to Claude. With your own key, requests go straight from your browser to that provider.'],
   ['Can generated apps see my API keys?', 'No. Apps run in a sandboxed frame on a separate origin with their own private storage, so they cannot read the builder’s data.'],
   ['What kind of apps can I build?', 'Anything that runs in a single web page: tools, trackers, dashboards, games, landing pages, portfolios, calculators and more.'],
   ['How do I publish my app?', 'Use Share to copy a link that opens the app, or Download to get an HTML file you can upload to Vercel, Netlify or GitHub Pages.'],

@@ -76,7 +76,7 @@ export default function Studio({ id }: { id: string }) {
 
 function StudioInner({ initial }: { initial: Project }) {
   const { openSettings } = useApp();
-  const [settings] = useAISettings();
+  const [settings, setSettings] = useAISettings();
   const provider = providerById(settings.provider);
 
   const [project, setProjectState] = useState(initial);
@@ -573,7 +573,17 @@ function StudioInner({ initial }: { initial: Project }) {
             </div>
             {settings.provider === 'demo' && (
               <p className="mt-2 text-center text-[11px] text-muted-foreground">
-                Using the offline Demo Engine. <button onClick={openSettings} className="text-primary hover:underline">Connect a real AI</button> for fully custom apps.
+                Using the offline Demo Engine.{' '}
+                <button
+                  onClick={() => {
+                    setSettings({ ...settings, provider: 'builtin' });
+                    toast.success('Switched to LP AI (Claude)');
+                  }}
+                  className="text-primary hover:underline"
+                >
+                  Switch to LP AI
+                </button>{' '}
+                for fully custom apps.
               </p>
             )}
           </div>

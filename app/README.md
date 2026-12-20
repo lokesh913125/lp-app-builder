@@ -5,6 +5,7 @@ Describe an app in plain words and get a working, shareable web app in seconds. 
 ## Features
 
 - **Chat to build**: describe an app, then keep chatting to change it. Code streams in live.
+- **LP AI (Claude), built in**: works without any key for users. The Claude key lives only on the server (`api/generate.ts`).
 - **Multiple AI models**: Claude, Gemini, Groq, DeepSeek and OpenRouter. Bring your own key (stored only in your browser).
 - **Demo Engine**: works with no API key at all. Builds from 14 smart templates and understands simple edits (colors, light/dark theme, corner style, text size, app name).
 - **Live preview** with desktop, tablet and phone sizes.
@@ -28,7 +29,18 @@ Generated apps run in a sandboxed iframe without same-origin access, so they can
 
 ## Deploying
 
-The app is a static site. On Vercel, set the root directory to `app`, the framework to Vite, and the output directory to `dist`.
+On Vercel, set the root directory to `app` and the framework to Vite. The `api/` folder becomes a serverless function.
+
+Environment variables (Vercel → Project → Settings → Environment Variables):
+
+| Name | Required | What it does |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | yes, for LP AI | Your Claude API key. Mark it **Sensitive**. Never commit it. |
+| `LP_ACCESS_CODE` | no | If set, users must enter this code in Settings to use LP AI. Recommended, so strangers can't spend your credits. |
+| `LP_RATE_LIMIT` | no | Requests per IP per hour (default 30). |
+| `LP_MODEL` | no | Claude model id (default `claude-opus-5-5`). |
+
+Redeploy after changing environment variables.
 
 ## Development
 
